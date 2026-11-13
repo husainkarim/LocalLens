@@ -1,3 +1,5 @@
-pub async fn upload() -> &'static str {
+use axum::response::IntoResponse;
+
+pub async fn upload() -> impl IntoResponse {
     "upload"
 }

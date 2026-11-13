@@ -16,7 +16,6 @@ async fn main() {
     let config = load_config().expect("Error in reading the cofig.toml!");
 
     let addr = format!("{}:{}", config.server.host, config.server.port);
-    println!("{}", addr);
 
     // Build the application router with a single route.
     let app = Router::new()
