@@ -1,20 +1,34 @@
 use axum::Router;
 
+use tracing::info;
+use tracing_subscriber::fmt;
+
 use crate::config::loader::load_config;
-use crate::routes::{server_routes, server_static_routes};
+use crate::routes::server_routes;
 
 mod config;
 mod routes;
 
 #[tokio::main]
 async fn main() {
+    // Initialize tracing subscriber with environment filter support
+    fmt()
+        .with_target(false) // Hides module path clutter
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "info".into()), // Defaults to 'info' level logs
+        )
+        .init();
+
+    info!("Starting LocalLens server...");
+    
     // Load application configuration from the TOML file.
     let config = load_config().expect("Error in reading the cofig.toml!");
 
     let addr = format!("{}:{}", config.server.host, config.server.port);
 
     // Build the application router with a single route.
-    let app = Router::new().merge(server_routes()).fallback_service(server_static_routes());
+    let app = Router::new().merge(server_routes());
 
     // Bind the TCP listener to the configured address and start the server.
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
