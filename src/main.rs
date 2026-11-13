@@ -1,11 +1,7 @@
-use axum::routing::post;
-use axum::{
-    routing::get,
-    Router,
-};
+use axum::Router;
 
 use crate::config::loader::load_config;
-use crate::routes::{fetch::fetch, upload::upload};
+use crate::routes::{server_routes, server_static_routes};
 
 mod config;
 mod routes;
@@ -18,9 +14,7 @@ async fn main() {
     let addr = format!("{}:{}", config.server.host, config.server.port);
 
     // Build the application router with a single route.
-    let app = Router::new()
-        .route("/fetch", get(fetch))
-        .route("/upload", post(upload));
+    let app = Router::new().merge(server_routes()).fallback_service(server_static_routes());
 
     // Bind the TCP listener to the configured address and start the server.
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap();

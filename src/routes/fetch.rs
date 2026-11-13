@@ -6,6 +6,6 @@ pub struct FetchParams {
     id: u32
 }
 
-pub async fn fetch(Query(params): Query<FetchParams>) -> impl IntoResponse {
+pub async fn fetch_handler(Query(params): Query<FetchParams>) -> impl IntoResponse {
     format!("fetch id={}", params.id)
 }
