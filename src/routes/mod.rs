@@ -8,6 +8,6 @@ use upload::upload_handler;
 
 pub fn server_routes() -> Router {
     Router::new()
-        .route("/fetch", get(fetch_handler))
+        .route("/images", get(fetch_handler))
         .route("/upload", post(upload_handler))
 }
