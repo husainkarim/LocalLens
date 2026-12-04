@@ -76,7 +76,10 @@ fn probe_hard_link() -> Result<()> {
     match result {
         Ok(()) => Ok(()),
         Err(Error::Io(err))
-            if matches!(err.kind(), ErrorKind::PermissionDenied | ErrorKind::Unsupported) =>
+            if matches!(
+                err.kind(),
+                ErrorKind::PermissionDenied | ErrorKind::Unsupported
+            ) =>
         {
             warn!("hard links unsupported in {TMP_DIR}: {err}; deduplication may fail");
             Ok(())
@@ -119,12 +122,17 @@ fn sweep_orphans_in(dir: &Path, max_age: Duration) -> Result<usize> {
     Ok(removed)
 }
 
+/// Verifies a staging file can be written and removed (readiness probe).
+pub fn probe_writable() -> Result<()> {
+    let probe = Path::new(TMP_DIR).join(format!("probe_{}", uuid::Uuid::new_v4()));
+    fs::write(&probe, b"")?;
+    fs::remove_file(&probe)?;
+    Ok(())
+}
+
 /// Derives the on-disk path of a blob: `store/{ab}/{cd}/{hash}`.
 pub fn store_path(store_dir: &Path, hash: &str) -> PathBuf {
-    store_dir
-        .join(&hash[0..2])
-        .join(&hash[2..4])
-        .join(hash)
+    store_dir.join(&hash[0..2]).join(&hash[2..4]).join(hash)
 }
 
 /// Outcome of attempting to claim a blob into the store.
@@ -160,17 +168,13 @@ pub fn write_and_claim(hash: &str, canonical: &[u8]) -> Result<ClaimOutcome> {
 
     let final_path = store_path(Path::new(STORE_DIR), hash);
     let outcome = claim_blob(&tmp_path, &final_path);
-
-    let fsync_result = if outcome.is_ok() {
-        final_path.parent().map(fsync_dir).unwrap_or(Ok(()))
-    } else {
-        Ok(())
-    };
-
     let _ = fs::remove_file(&tmp_path);
 
     let outcome = outcome?;
-    fsync_result?;
+    if let Some(parent) = final_path.parent() {
+        fsync_dir(parent)?;
+    }
+
     Ok(outcome)
 }
 
@@ -223,10 +227,7 @@ mod tests {
     fn store_path_is_sharded_by_hash_prefix() {
         let hash = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
         let path = store_path(Path::new("store"), hash);
-        assert_eq!(
-            path,
-            Path::new("store").join("ab").join("cd").join(hash)
-        );
+        assert_eq!(path, Path::new("store").join("ab").join("cd").join(hash));
     }
 
     #[test]

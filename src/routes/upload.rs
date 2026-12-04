@@ -1,8 +1,8 @@
 use axum::{
-    extract::{Multipart, State},
-    http::{header, StatusCode},
-    response::IntoResponse,
     Json,
+    extract::{Multipart, State},
+    http::{StatusCode, header},
+    response::IntoResponse,
 };
 use chrono::Utc;
 use serde::Serialize;
@@ -45,10 +45,10 @@ pub async fn upload_handler(
     let raw = img_file.ok_or(Error::MissingField("img_file"))?;
 
     // All parsing, stripping, hashing, and disk I/O run off the async runtime.
-    let (prepared, _claim) = tokio::task::spawn_blocking(move || {
+    let prepared = tokio::task::spawn_blocking(move || {
         let prepared = ingest::process(raw)?;
-        let claim = storage::write_and_claim(&prepared.hash, &prepared.canonical)?;
-        Ok::<_, Error>((prepared, claim))
+        storage::write_and_claim(&prepared.hash, &prepared.canonical)?;
+        Ok::<_, Error>(prepared)
     })
     .await
     .map_err(|err| Error::Task(err.to_string()))??;
@@ -58,14 +58,13 @@ pub async fn upload_handler(
 
     let mut tx = db.begin().await?;
 
-    let blob_insert = sqlx::query(
-        "INSERT OR IGNORE INTO blobs (hash, size_bytes, created_at) VALUES (?, ?, ?)",
-    )
-    .bind(&prepared.hash)
-    .bind(prepared.size_bytes as i64)
-    .bind(now)
-    .execute(&mut *tx)
-    .await?;
+    let blob_insert =
+        sqlx::query("INSERT OR IGNORE INTO blobs (hash, size_bytes, created_at) VALUES (?, ?, ?)")
+            .bind(&prepared.hash)
+            .bind(prepared.size_bytes as i64)
+            .bind(now)
+            .execute(&mut *tx)
+            .await?;
 
     sqlx::query(
         "INSERT INTO images (id, hash, original_name, mime_type, width, height, created_at)

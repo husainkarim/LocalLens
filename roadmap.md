@@ -185,16 +185,16 @@ In order, all before `axum::serve`:
 
 ### Step 1.7: Server Wiring & Auth
 
-- [ ] Routes: `POST /upload`, `GET /images/:id`, `GET /healthz`, `GET /readyz`.
-- [ ] `/healthz` — process alive.
-- [ ] `/readyz` — DB reachable, store writable.
-- [ ] **API key middleware (`auth.rs`):**
-  - [ ] Reads `API_KEY` from environment at boot. Unset → middleware is a no-op (auth disabled, log a `warn!` once so the user knows).
-  - [ ] Set → requires `Authorization: Bearer <key>` on every route except `/healthz` and `/readyz`.
-  - [ ] Comparison uses constant-time equality (`subtle` crate, or hand-rolled `timing_safe_eq`).
-  - [ ] Applied as an `axum::middleware::from_fn` layer wrapping the protected router.
-- [ ] `AppError` (`thiserror`) with `IntoResponse` mapping to `StatusCode`.
-- [ ] Bind address from env (`BIND_ADDR`, default `0.0.0.0:8080`).
+- [x] Routes: `POST /upload`, `GET /images/{id}`, `GET /healthz`, `GET /readyz`.
+- [x] `/healthz` — process alive.
+- [x] `/readyz` — DB reachable, store writable.
+- [x] **API key middleware (`auth.rs`):**
+  - [x] Reads `API_KEY` from environment at boot. Unset → middleware is a no-op (auth disabled, log a `warn!` once so the user knows).
+  - [x] Set → requires `Authorization: Bearer <key>` on every route except `/healthz` and `/readyz`.
+  - [x] Comparison uses constant-time equality (`subtle` crate, or hand-rolled `timing_safe_eq`).
+  - [x] Applied as an `axum::middleware::from_fn` layer wrapping the protected router.
+- [x] `AppError` (`thiserror`) with `IntoResponse` mapping to `StatusCode`.
+- [x] Bind address from env (`BIND_ADDR`, default `0.0.0.0:8080`).
 
 ---
 

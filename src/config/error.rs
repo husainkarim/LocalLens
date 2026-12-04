@@ -3,7 +3,6 @@ use std::path::PathBuf;
 /// Represents errors that can occur while loading application configuration.
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
-
     /// Occurs when the configuration file cannot be read.
     #[error("Failed to read configuration file '{path}': {source}")]
     FileRead {

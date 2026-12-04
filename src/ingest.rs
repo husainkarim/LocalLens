@@ -1,5 +1,5 @@
 use exif::{In, Tag, Value};
-use img_parts::jpeg::{markers, Jpeg};
+use img_parts::jpeg::{Jpeg, markers};
 use img_parts::png::Png;
 use img_parts::{Bytes, ImageEXIF};
 use sha2::{Digest, Sha256};
@@ -45,7 +45,10 @@ fn process_jpeg(raw: Vec<u8>) -> Result<Prepared> {
     // Drop EXIF/XMP (APP1), IPTC/Photoshop (APP13), and comments, keeping the
     // color-relevant APP0, APP2 (ICC), and APP14 segments intact.
     jpeg.segments_mut().retain(|segment| {
-        !matches!(segment.marker(), markers::APP1 | markers::APP13 | markers::COM)
+        !matches!(
+            segment.marker(),
+            markers::APP1 | markers::APP13 | markers::COM
+        )
     });
 
     if let Some(orientation) = orientation {
@@ -82,7 +85,10 @@ fn process_png(raw: Vec<u8>) -> Result<Prepared> {
 }
 
 fn check_dimensions(width: u32, height: u32) -> Result<()> {
-    if width == 0 || height == 0 || width > MAX_DIMENSION || height > MAX_DIMENSION {
+    if width == 0 || height == 0 {
+        return Err(Error::InvalidImage);
+    }
+    if width > MAX_DIMENSION || height > MAX_DIMENSION {
         return Err(Error::ImageTooLarge);
     }
     Ok(())
@@ -139,7 +145,10 @@ mod tests {
         let prepared = finish(b"canonical".to_vec(), "image/png", 1, 1).unwrap();
         let expected = {
             let digest = Sha256::digest(b"canonical");
-            digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>()
+            digest
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>()
         };
         assert_eq!(prepared.hash, expected);
         assert_eq!(prepared.hash.len(), 64);
@@ -193,7 +202,9 @@ mod tests {
     }
 
     fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-        haystack.windows(needle.len()).any(|window| window == needle)
+        haystack
+            .windows(needle.len())
+            .any(|window| window == needle)
     }
 
     fn segment(marker: u8, payload: &[u8]) -> Vec<u8> {
@@ -232,7 +243,10 @@ mod tests {
 
     fn test_jpeg() -> Vec<u8> {
         let mut out = vec![0xFF, 0xD8];
-        out.extend(segment(0xE0, b"JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"));
+        out.extend(segment(
+            0xE0,
+            b"JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00",
+        ));
 
         let mut exif = b"Exif\x00\x00".to_vec();
         exif.extend(test_exif_tiff());
@@ -260,11 +274,17 @@ mod tests {
 
     fn test_png() -> Vec<u8> {
         let mut out = vec![0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-        out.extend(png_chunk(*b"IHDR", b"\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00"));
+        out.extend(png_chunk(
+            *b"IHDR",
+            b"\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00",
+        ));
         out.extend(png_chunk(*b"eXIf", &test_exif_tiff()));
         out.extend(png_chunk(*b"tEXt", b"Comment\x00TEXT_SECRET"));
         out.extend(png_chunk(*b"zTXt", b"Comment\x00\x00ZTXT_SECRET"));
-        out.extend(png_chunk(*b"iTXt", b"Comment\x00\x00\x00\x00\x00ITXT_SECRET"));
+        out.extend(png_chunk(
+            *b"iTXt",
+            b"Comment\x00\x00\x00\x00\x00ITXT_SECRET",
+        ));
         out.extend(png_chunk(*b"IDAT", b"pixeldata"));
         out.extend(png_chunk(*b"IEND", b""));
         out

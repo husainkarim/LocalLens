@@ -3,17 +3,17 @@ use std::path::Path as FsPath;
 use axum::{
     body::Body,
     extract::{Path, State},
-    http::{header, HeaderMap, HeaderValue, StatusCode},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use sqlx::SqlitePool;
 use tokio::fs::File;
 use tokio_util::io::ReaderStream;
 use tracing::info;
 
 use crate::error::{Error, Result};
-use crate::storage::{store_path, STORE_DIR};
+use crate::storage::{STORE_DIR, store_path};
 
 /// RFC 5987 `attr-char` set: everything except unreserved and a few symbols.
 const DISPOSITION_ATTR_CHAR: &AsciiSet = &NON_ALPHANUMERIC

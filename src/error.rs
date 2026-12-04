@@ -63,7 +63,9 @@ impl IntoResponse for Error {
         let (status, client_message) = match self {
             Error::ImageNotFound => (StatusCode::NOT_FOUND, "IMAGE_NOT_FOUND"),
             Error::MissingField(_) => (StatusCode::BAD_REQUEST, "MISSING_FIELD"),
-            Error::UnsupportedMedia => (StatusCode::UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE"),
+            Error::UnsupportedMedia => {
+                (StatusCode::UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE")
+            }
             Error::InvalidImage => (StatusCode::BAD_REQUEST, "INVALID_IMAGE"),
             Error::ImageParse(_) => (StatusCode::BAD_REQUEST, "INVALID_IMAGE"),
             Error::ImageTooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "IMAGE_TOO_LARGE"),

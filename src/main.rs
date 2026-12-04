@@ -1,36 +1,45 @@
 use axum::Router;
 
-use tracing::info;
+use tracing::{info, warn};
 use tracing_subscriber::fmt;
 
 use crate::config::loader::load_config;
-use crate::db::{init_db, DB_PATH};
+use crate::db::{DB_PATH, init_db};
 use crate::error::Result;
 use crate::routes::server_routes;
 use crate::storage::prepare_storage;
 
+mod auth;
 mod config;
 mod db;
-mod routes;
 mod error;
 mod ingest;
+mod routes;
 mod storage;
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    // Initialize tracing subscriber with environment filter support
+    // Initialize tracing subscriber with environment filter support.
     fmt()
-        .with_target(false) // Hides module path clutter
+        .with_target(false)
         .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "info".into()), // Defaults to 'info' level logs
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
         )
         .init();
-    
-    // Load application configuration from the TOML file.
-    let config = load_config().expect("Error in reading the cofig.toml!");
 
-    let addr = format!("{}:{}", config.server.host, config.server.port);
+    // Load application configuration from the TOML file.
+    let config = load_config()?;
+
+    // BIND_ADDR overrides the TOML host/port; default to the configured value.
+    let addr = std::env::var("BIND_ADDR")
+        .unwrap_or_else(|_| format!("{}:{}", config.server.host, config.server.port));
+
+    // Optional bearer-token auth. Unset means the API is open (warn loudly).
+    let api_key = std::env::var("API_KEY").ok().filter(|key| !key.is_empty());
+
+    if api_key.is_none() {
+        warn!("API_KEY is not set; authentication is disabled");
+    }
 
     // Build the pool, apply PRAGMAs, and run migrations before serving.
     let db = init_db(DB_PATH).await?;
@@ -39,15 +48,11 @@ async fn main() -> Result<()> {
     prepare_storage()?;
 
     info!("Starting LocalLens server on http://{addr}");
-    
-    // Build the application router with a single route.
-    let app = Router::new().merge(server_routes(db));
 
-    // Bind the TCP listener to the configured address and start the server.
-    let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
+    let app = Router::new().merge(server_routes(db, api_key));
 
-    // Start the Axum HTTP server.
-    axum::serve(listener, app).await.unwrap();
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    axum::serve(listener, app).await?;
 
     Ok(())
 }
