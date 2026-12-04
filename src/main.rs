@@ -4,12 +4,16 @@ use tracing::info;
 use tracing_subscriber::fmt;
 
 use crate::config::loader::load_config;
+use crate::db::{init_db, DB_PATH};
 use crate::error::Result;
 use crate::routes::server_routes;
 
 mod config;
+mod db;
 mod routes;
 mod error;
+mod ingest;
+mod storage;
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -27,10 +31,13 @@ async fn main() -> Result<()> {
 
     let addr = format!("{}:{}", config.server.host, config.server.port);
 
+    // Build the pool, apply PRAGMAs, and run migrations before serving.
+    let db = init_db(DB_PATH).await?;
+
     info!("Starting LocalLens server on http://{addr}");
     
     // Build the application router with a single route.
-    let app = Router::new().merge(server_routes());
+    let app = Router::new().merge(server_routes(db));
 
     // Bind the TCP listener to the configured address and start the server.
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap();

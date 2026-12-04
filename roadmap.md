@@ -93,7 +93,7 @@ These are settled. They are recorded here so future contributors understand *why
 
 ### Step 1.2: Database Configuration & Migrations
 
-- [ ] PRAGMAs go in `SqliteConnectOptions` so every pooled connection inherits them:
+- [x] PRAGMAs go in `SqliteConnectOptions` so every pooled connection inherits them:
   ```rust
   SqliteConnectOptions::new()
       .filename("data/db/local.db")
@@ -103,7 +103,7 @@ These are settled. They are recorded here so future contributors understand *why
       .busy_timeout(Duration::from_secs(5))
       .foreign_keys(true);
   ```
-- [ ] Migration file `migrations/20261116000000_init.sql`:
+- [x] Migration file `migrations/20261116000000_init.sql`:
   ```sql
   CREATE TABLE blobs (
     hash        TEXT PRIMARY KEY
@@ -126,51 +126,51 @@ These are settled. They are recorded here so future contributors understand *why
 
   CREATE INDEX idx_images_hash ON images(hash);
   ```
-- [ ] `ref_count` and `file_path` intentionally absent — derive on read.
-- [ ] Wire `sqlx::migrate!("./migrations").run(&pool).await?` in `main.rs` **after** pool construction, **before** `axum::serve`.
-- [ ] Reminder: `sqlx::migrate!` refuses to boot if a previously-applied migration was edited. During v0.1 schema iteration, delete `data/db/local.db` rather than editing applied migrations.
+- [x] `ref_count` and `file_path` intentionally absent — derive on read.
+- [x] Wire `sqlx::migrate!("./migrations").run(&pool).await?` in `main.rs` **after** pool construction, **before** `axum::serve`.
+- [x] Reminder: `sqlx::migrate!` refuses to boot if a previously-applied migration was edited. During v0.1 schema iteration, delete `data/db/local.db` rather than editing applied migrations.
 
 ### Step 1.3: Storage Layer (CAS + Atomic Writes)
 
-- [ ] `storage.rs`:
+- [x] `storage.rs`:
   - `store_path(store_dir, hash) -> PathBuf` → `store/{hash[0..2]}/{hash[2..4]}/{hash}`
   - `claim_blob(tmp_path, final_path) -> Result<ClaimOutcome>` — `hard_link`; `AlreadyExists` → success (dedupe hit); `EXDEV` should be impossible after the boot check; anything else → error.
   - `fsync_file(path)` and `fsync_dir(path)` helpers (explicit `sync_all()`, directory opened as a `File`).
 
 ### Step 1.4: Ingestion Pipeline
 
-- [ ] `routes/upload.rs` — `POST /upload` with `DefaultBodyLimit::max(25 * 1024 * 1024)`.
-  - [ ] Read the file field into memory (no raw temp file — bytes move directly into `spawn_blocking`).
-  - [ ] **Sanitize filename** at the trust boundary (strip quotes, CR/LF, path separators; truncate to 255).
-  - [ ] `tokio::task::spawn_blocking`:
-    - [ ] `infer` on raw bytes → reject non-image early.
-    - [ ] Dimension bounds check (e.g. reject > 8192×8192) **before** decode.
-    - [ ] Surgical strip: JPEG via `img-parts`, PNG via chunk removal. **No re-encode.**
-    - [ ] Preserve Orientation: re-inject minimal APP1 containing `Orientation` if the original had it.
-    - [ ] Extract width/height.
-    - [ ] SHA-256 over **canonical** bytes → `hash_hex`.
-  - [ ] Write canonical bytes to `data/tmp/canonical_{uuid}`.
-  - [ ] `fsync_file(canonical_tmp)` ← before hard-link.
-  - [ ] `claim_blob` → `hard_link` into `data/store/ab/cd/{hash}`; on `AlreadyExists` treat as success.
-  - [ ] `fsync_dir(store_subdir)` ← after hard-link, before transaction.
-  - [ ] Remove temp file.
-  - [ ] `BEGIN`; `INSERT OR IGNORE INTO blobs`; capture `rows_affected()`; `INSERT INTO images`; `COMMIT`.
-  - [ ] Status: `rows_affected == 1` → **201 Created**; `== 0` → **200 OK** (dedupe hit).
-  - [ ] Response body includes `"deduplicated": bool` and `"hash"`.
-  - [ ] Response includes `ETag: "<hash>"`.
-  - [ ] Every 500 path logs `tracing::error!` with the underlying error (`EDQUOT`, `EROFS`, etc. must be diagnosable).
+- [x] `routes/upload.rs` — `POST /upload` with `DefaultBodyLimit::max(25 * 1024 * 1024)`.
+  - [x] Read the file field into memory (no raw temp file — bytes move directly into `spawn_blocking`).
+  - [x] **Sanitize filename** at the trust boundary (strip quotes, CR/LF, path separators; truncate to 255).
+  - [x] `tokio::task::spawn_blocking`:
+    - [x] `infer` on raw bytes → reject non-image early.
+    - [x] Dimension bounds check (e.g. reject > 8192×8192) **before** decode.
+    - [x] Surgical strip: JPEG via `img-parts`, PNG via chunk removal. **No re-encode.**
+    - [x] Preserve Orientation: re-inject minimal APP1 containing `Orientation` if the original had it.
+    - [x] Extract width/height.
+    - [x] SHA-256 over **canonical** bytes → `hash_hex`.
+  - [x] Write canonical bytes to `data/tmp/canonical_{uuid}`.
+  - [x] `fsync_file(canonical_tmp)` ← before hard-link.
+  - [x] `claim_blob` → `hard_link` into `data/store/ab/cd/{hash}`; on `AlreadyExists` treat as success.
+  - [x] `fsync_dir(store_subdir)` ← after hard-link, before transaction.
+  - [x] Remove temp file.
+  - [x] `BEGIN`; `INSERT OR IGNORE INTO blobs`; capture `rows_affected()`; `INSERT INTO images`; `COMMIT`.
+  - [x] Status: `rows_affected == 1` → **201 Created**; `== 0` → **200 OK** (dedupe hit).
+  - [x] Response body includes `"deduplicated": bool` and `"hash"`.
+  - [x] Response includes `ETag: "<hash>"`.
+  - [x] Every 500 path logs `tracing::error!` with the underlying error (`EDQUOT`, `EROFS`, etc. must be diagnosable).
 
 ### Step 1.5: Fetch Handler
 
-- [ ] `routes/fetch.rs` — `GET /images/:id`:
-  - [ ] `SELECT i.*, b.size_bytes FROM images i JOIN blobs b ON b.hash = i.hash WHERE i.id = ?`
-  - [ ] `If-None-Match` check → `304 Not Modified` when matched.
-  - [ ] Headers:
+- [x] `routes/fetch.rs` — `GET /images/{id}`:
+  - [x] `SELECT i.*, b.size_bytes FROM images i JOIN blobs b ON b.hash = i.hash WHERE i.id = ?`
+  - [x] `If-None-Match` check → `304 Not Modified` when matched.
+  - [x] Headers:
     - `ETag: "<hash>"`
     - `Cache-Control: public, max-age=31536000, immutable`
     - `Content-Type: <stored mime_type>` (sniffed at ingest, not client-provided)
     - `Content-Disposition: inline; filename*=UTF-8''<pct-encoded>`
-  - [ ] Stream via `tokio_util::io::ReaderStream` — never load file into memory.
+  - [x] Stream via `tokio_util::io::ReaderStream` — never load file into memory.
 
 ### Step 1.6: Boot Sequence (`main.rs`)
 

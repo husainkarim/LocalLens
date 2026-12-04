@@ -1,0 +1,142 @@
+use std::fs::{self, File};
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+use crate::error::Result;
+
+/// Root directory of the content-addressable store.
+pub const STORE_DIR: &str = "data/store";
+
+/// Staging directory; must live on the same filesystem as [`STORE_DIR`].
+pub const TMP_DIR: &str = "data/tmp";
+
+/// Derives the on-disk path of a blob: `store/{ab}/{cd}/{hash}`.
+pub fn store_path(store_dir: &Path, hash: &str) -> PathBuf {
+    store_dir
+        .join(&hash[0..2])
+        .join(&hash[2..4])
+        .join(hash)
+}
+
+/// Outcome of attempting to claim a blob into the store.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClaimOutcome {
+    /// The blob was linked into the store for the first time.
+    Created,
+    /// The blob already existed; this was a deduplication hit.
+    AlreadyExists,
+}
+
+/// Writes canonical bytes to a staging file, durably claims them into the
+/// store, and removes the staging file.
+///
+/// Ordering matters: the temp file is fsynced before linking, and the store
+/// directory is fsynced before returning, so a committed row always has
+/// durable bytes behind it.
+pub fn write_and_claim(hash: &str, canonical: &[u8]) -> Result<ClaimOutcome> {
+    fs::create_dir_all(TMP_DIR)?;
+
+    let tmp_path = Path::new(TMP_DIR).join(format!("canonical_{}", uuid::Uuid::new_v4()));
+    fs::write(&tmp_path, canonical)?;
+
+    // The file must be durable before the directory entry is linked, so a
+    // crash can never leave a committed blob row pointing at missing bytes.
+    match fsync_file(&tmp_path) {
+        Ok(()) => {}
+        Err(err) => {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(err);
+        }
+    }
+
+    let final_path = store_path(Path::new(STORE_DIR), hash);
+    let outcome = claim_blob(&tmp_path, &final_path);
+
+    let fsync_result = if outcome.is_ok() {
+        final_path.parent().map(fsync_dir).unwrap_or(Ok(()))
+    } else {
+        Ok(())
+    };
+
+    let _ = fs::remove_file(&tmp_path);
+
+    let outcome = outcome?;
+    fsync_result?;
+    Ok(outcome)
+}
+
+/// Atomically claims `tmp_path` as the blob at `final_path` via `hard_link`.
+///
+/// Concurrent identical uploads race to link the same path; `AlreadyExists`
+/// is treated as success so exactly one file is ever written.
+pub fn claim_blob(tmp_path: &Path, final_path: &Path) -> Result<ClaimOutcome> {
+    if let Some(parent) = final_path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+
+    match fs::hard_link(tmp_path, final_path) {
+        Ok(()) => Ok(ClaimOutcome::Created),
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(ClaimOutcome::AlreadyExists),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Flushes a file's contents and metadata to durable storage.
+pub fn fsync_file(path: &Path) -> Result<()> {
+    File::open(path)?.sync_all()?;
+    Ok(())
+}
+
+/// Flushes a directory entry to durable storage.
+///
+/// Required after `hard_link` so the new directory entry survives a crash.
+pub fn fsync_dir(path: &Path) -> Result<()> {
+    File::open(path)?.sync_all()?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_dir() -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("locallens-storage-{nanos}"));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn store_path_is_sharded_by_hash_prefix() {
+        let hash = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+        let path = store_path(Path::new("store"), hash);
+        assert_eq!(
+            path,
+            Path::new("store").join("ab").join("cd").join(hash)
+        );
+    }
+
+    #[test]
+    fn claim_blob_reports_created_then_deduplicated() {
+        let dir = temp_dir();
+        let tmp = dir.join("canonical");
+        let final_path = store_path(&dir.join("store"), &"a".repeat(64));
+        fs::write(&tmp, b"pixels").unwrap();
+
+        assert_eq!(
+            claim_blob(&tmp, &final_path).unwrap(),
+            ClaimOutcome::Created
+        );
+        assert_eq!(
+            claim_blob(&tmp, &final_path).unwrap(),
+            ClaimOutcome::AlreadyExists
+        );
+        assert_eq!(fs::read(&final_path).unwrap(), b"pixels");
+
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}
