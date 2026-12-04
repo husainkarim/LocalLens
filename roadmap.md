@@ -175,13 +175,13 @@ These are settled. They are recorded here so future contributors understand *why
 ### Step 1.6: Boot Sequence (`main.rs`)
 
 In order, all before `axum::serve`:
-- [ ] Build pool with `SqliteConnectOptions`.
-- [ ] `sqlx::migrate!("./migrations").run(&pool).await?`
-- [ ] **Same-filesystem check**: `data/tmp` and `data/store` must share `MetadataExt::dev()` on Unix. Fail loudly.
-- [ ] **Hard-link probe**: create + link + unlink a probe file in `data/tmp`; warn if `EPERM`/`ENOTSUP` (catches Windows-without-NTFS, restrictive network mounts).
-- [ ] **Orphan sweep**: `readdir(data/tmp)`, delete entries matching `canonical_*`/`raw_*` older than 1 hour.
-- [ ] Register `tracing-subscriber`.
-- [ ] Serve.
+- [x] Build pool with `SqliteConnectOptions`.
+- [x] `sqlx::migrate!("./migrations").run(&pool).await?`
+- [x] **Same-filesystem check**: `data/tmp` and `data/store` must share `MetadataExt::dev()` on Unix. Fail loudly.
+- [x] **Hard-link probe**: create + link + unlink a probe file in `data/tmp`; warn if `EPERM`/`ENOTSUP` (catches Windows-without-NTFS, restrictive network mounts).
+- [x] **Orphan sweep**: `readdir(data/tmp)`, delete entries matching `canonical_*`/`raw_*` older than 1 hour.
+- [x] Register `tracing-subscriber`.
+- [x] Serve.
 
 ### Step 1.7: Server Wiring & Auth
 

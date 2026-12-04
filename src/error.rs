@@ -49,6 +49,9 @@ pub enum Error {
     #[error("Background task failed: {0}")]
     Task(String),
 
+    #[error("Startup check failed: {0}")]
+    Boot(String),
+
     #[error("Invalid multipart request: {0}")]
     Multipart(#[from] axum::extract::multipart::MultipartError),
 }
@@ -66,6 +69,7 @@ impl IntoResponse for Error {
             Error::ImageTooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "IMAGE_TOO_LARGE"),
             Error::Exif(_) => (StatusCode::BAD_REQUEST, "INVALID_IMAGE"),
             Error::Task(_) => (StatusCode::INTERNAL_SERVER_ERROR, "TASK_ERROR"),
+            Error::Boot(_) => (StatusCode::INTERNAL_SERVER_ERROR, "BOOT_ERROR"),
             Error::Multipart(_) => (StatusCode::BAD_REQUEST, "UPLOAD_FILE_ERROR"),
             // Config errors usually mean the server failed to boot or read settings
             Error::Config(_) => (StatusCode::INTERNAL_SERVER_ERROR, "CONFIG_ERROR"),

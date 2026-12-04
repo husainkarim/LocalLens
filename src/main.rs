@@ -7,6 +7,7 @@ use crate::config::loader::load_config;
 use crate::db::{init_db, DB_PATH};
 use crate::error::Result;
 use crate::routes::server_routes;
+use crate::storage::prepare_storage;
 
 mod config;
 mod db;
@@ -33,6 +34,9 @@ async fn main() -> Result<()> {
 
     // Build the pool, apply PRAGMAs, and run migrations before serving.
     let db = init_db(DB_PATH).await?;
+
+    // Create storage dirs and verify the filesystem supports the write path.
+    prepare_storage()?;
 
     info!("Starting LocalLens server on http://{addr}");
     
