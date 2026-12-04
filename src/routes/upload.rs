@@ -16,6 +16,7 @@ use crate::storage;
 
 #[derive(Debug, Serialize)]
 struct UploadResponse {
+    id: String,
     hash: String,
     deduplicated: bool,
 }
@@ -96,6 +97,7 @@ pub async fn upload_handler(
 
     let etag = format!("\"{}\"", prepared.hash);
     let body = UploadResponse {
+        id,
         hash: prepared.hash,
         deduplicated,
     };
